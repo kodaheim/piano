@@ -41,7 +41,7 @@ def _load_pdf_pages(path: Path) -> list[np.ndarray]:
     doc = pymupdf.open(path)
     for page in doc:
         images = page.get_images(full=True)
-        if len(images) == 1:
+        if len(images) == 1 and _covers_page(page):
             data = doc.extract_image(images[0][0])["image"]
             buf = np.frombuffer(data, dtype=np.uint8)
             pages.append(cv2.imdecode(buf, cv2.IMREAD_GRAYSCALE))
@@ -49,6 +49,18 @@ def _load_pdf_pages(path: Path) -> list[np.ndarray]:
             pix = page.get_pixmap(dpi=300, colorspace=pymupdf.csGRAY)
             pages.append(np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.h, pix.w))
     return pages
+
+
+def _covers_page(page) -> bool:
+    """埋め込み画像がページのほぼ全体を覆っているか（スキャンしたページか）。
+
+    ロゴなどの小さな画像だけが入っているページを、楽譜の画像と取り違えないため。
+    """
+    info = page.get_image_info()
+    if not info:
+        return False
+    x0, y0, x1, y1 = info[0]["bbox"]
+    return (x1 - x0) * (y1 - y0) >= page.rect.width * page.rect.height * 0.5
 
 
 def split_spread(image: np.ndarray) -> list[np.ndarray]:

@@ -1,6 +1,6 @@
 """OMRの読み取りミスを、人（またはClaude）が書いた修正ファイルで差し替える。
 
-修正ファイルの書き方（1行 = 1小節の片手ぶん。# から後ろはコメント）:
+修正ファイルの書き方（1行 = 1小節の片手ぶん。行頭または空白のあとの # から後ろはコメント）:
 
     2 R: C5.F5.Ab5/q C5/t8 F5/t8 Ab5/t8 G5/q C6/q
     2 L: clef:treble F3/t8 C4/t8 F4/t8 Ab4/q Eb3/8 C4/8 Eb4.G4/q
@@ -34,7 +34,8 @@ def parse_fixes(path: Path) -> dict[tuple[int, str], list[str]]:
     """修正ファイルを読み、(小節番号, 'R'|'L') → トークンの列 にする。"""
     fixes = {}
     for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        line = raw.split("#", 1)[0].strip()
+        # 「#」は行頭か空白のあとならコメント（C#5 の ♯ と区別する）
+        line = re.split(r"(?:^|\s)#", raw, maxsplit=1)[0].strip()
         if not line:
             continue
         m = re.match(r"^(\d+)\s+([RL])\s*:\s*(.*)$", line)
