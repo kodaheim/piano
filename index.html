@@ -547,6 +547,7 @@ function noteOn(n,vel,t){
 }
 function noteOff(n){
   kbState.held.delete(n);
+  if(P.wrongShow.has(n)&&performance.now()-P.wrongShow.get(n)>=800){P.wrongShow.delete(n);redrawCurrent();}
   if(I.recording)inputNoteOff();
   paintKeyboards();
 }
@@ -624,7 +625,7 @@ function download(name,text){
 }
 
 /* ---------- 練習 ---------- */
-const P={running:false,items:[],idx:0,stage:1,struck:new Map(),stepStart:0,misses:0,hint:false,timer:null,acc:null};
+const P={running:false,items:[],idx:0,stage:1,struck:new Map(),stepStart:0,misses:0,hint:false,timer:null,acc:null,wrongShow:new Map()};  // wrongShow: 楽譜に赤で出す間違いの音→押した時刻
 (function initStageSelect(){
   const sel=$("stage");
   for(const k in STAGES){const o=document.createElement("option");o.value=k;o.textContent=k+"："+STAGES[k].name;sel.appendChild(o);}
@@ -698,7 +699,7 @@ function startPractice(){
   beginStep();
 }
 function stopPractice(text){
-  P.running=false;clearTimeout(P.timer);
+  P.running=false;clearTimeout(P.timer);P.wrongShow.clear();
   kbState.hint.clear();kbState.guide.clear();kbState.next.clear();paintKeyboards();
   $("startBtn").disabled=false;$("stopBtn").disabled=$("skipBtn").disabled=true;
   $("pHint").textContent="";
@@ -708,7 +709,7 @@ function showPMsg(kind,text){const m=$("pMsg");m.hidden=false;m.className="msg "
 function beginStep(){
   const it=P.items[P.idx];
   if(!P.acc||P.acc.m!==it.step.m)P.acc={m:it.step.m,start:performance.now(),e:0,h:0,skipped:false,any:false};
-  P.struck.clear();P.misses=0;P.hint=false;P.stepStart=performance.now();
+  P.struck.clear();P.wrongShow.clear();P.misses=0;P.hint=false;P.stepStart=performance.now();
   kbState.hint.clear();setGuide(it);
   clearTimeout(P.timer);
   if(it.target.length)P.timer=setTimeout(showHint,HINT_SEC*1000);
@@ -775,7 +776,13 @@ function practiceNoteOn(n,vel,t){
   vs[v]++;
   kbState.wrong.add(n);paintKeyboards();
   setTimeout(()=>{kbState.wrong.delete(n);paintKeyboards();},400);
+  // 楽譜にも、いま押した間違いの音を赤で置く（押している間＋最低0.8秒）
+  P.wrongShow.set(n,performance.now());redrawCurrent();
+  setTimeout(()=>{if(!kbState.held.has(n)&&P.wrongShow.has(n)){P.wrongShow.delete(n);redrawCurrent();}},800);
   if(P.misses>=HINT_MISSES)showHint();
+}
+function redrawCurrent(){
+  if(P.running&&P.items[P.idx]){const it=P.items[P.idx];drawScore(it.step.m,it.step);}
 }
 function completeStep(){
   const it=P.items[P.idx];
@@ -913,7 +920,7 @@ function drawScore(m,step){
   if(typeof Vex==="undefined"){$("scoreNote").textContent="楽譜を表示できません（通信できないときは表示されません）";return;}
   const VF=Vex.Flow;
   // 楽譜は紙と同じく白地に黒で描く（画面のダークモードとは別）
-  const INK="#000000",FAINT="#b3b3b3",CUR="#1565e0",MUTED="#000000";
+  const INK="#000000",FAINT="#b3b3b3",CUR="#1565e0",MUTED="#000000",WRONG="#d32f2f";
   const stage=P.running?P.stage:db.ui.stage;
 
   const width=Math.max(300,el.clientWidth);
@@ -949,7 +956,7 @@ function drawScore(m,step){
 
     const built={};
     for(const h of ["r","l"]){
-      built[h]=buildVoice(VF,view[h],view.len,{stage,step,INK,FAINT,CUR,MUTED,prev:prevView?prevView[h].ev:[],h,fing:db.ui.finger?fingering():null});
+      built[h]=buildVoice(VF,view[h],view.len,{stage,step,INK,FAINT,CUR,MUTED,WRONG,prev:prevView?prevView[h].ev:[],h,wrong:wrongFor(h,step),fing:db.ui.finger?fingering():null});
     }
     const fmtWidth=top.getNoteEndX()-top.getNoteStartX()-10;
     new VF.Formatter().joinVoices([built.r.voice]).joinVoices([built.l.voice]).format([built.r.voice,built.l.voice],fmtWidth);
@@ -963,6 +970,11 @@ function drawScore(m,step){
     x+=w;
   }
   $("scoreNote").textContent=notes.join(" ");
+}
+// 間違えて押している音のうち、この手の段に置くもの（近い楽譜の音の手で決める）
+function wrongFor(h,step){
+  if(!P.running||!step||!P.wrongShow.size)return [];
+  return [...P.wrongShow.keys()].filter(n=>voiceOf(n,step)[0]===(h==="r"?"R":"L")&&!step.r.includes(n)&&!step.l.includes(n));
 }
 // タイの続きの音が「この段階で弾く音」につながっているか。
 // 同じ手の前の音（必要なら前の小節）をさかのぼり、タイの始まりの音で判定する。
@@ -998,14 +1010,22 @@ function buildVoice(VF,hand,len,o){
     if(!parts.length)return;
     const p=parts[0];
     const dur=(p.trip?TRIP_DUR:NOTE_DUR)[p.ticks];
-    const note=new VF.StaveNote({keys:ev.p.map(vfKey),duration:dur.replace("d",""),dots:dur.endsWith("d")?1:0,clef:hand.clef,auto_stem:true});
+    const isCurEv=o.step&&ev.step===o.step;
+    const wrong=isCurEv?(o.wrong||[]).filter(n=>!ev.n.includes(n)):[];
+    // 間違いの音を加えて低い順に並べる（色付けとタイの位置はこの並びで数える）
+    const midis=[...ev.n,...wrong];
+    const names=[...ev.p,...wrong.map(spellMidi)];
+    const order=midis.map((x,i)=>i).sort((a,b)=>midis[a]-midis[b]);
+    const sMid=order.map(i=>midis[i]),sNames=order.map(i=>names[i]);
+    const note=new VF.StaveNote({keys:sNames.map(vfKey),duration:dur.replace("d",""),dots:dur.endsWith("d")?1:0,clef:hand.clef,auto_stem:true});
     if(dur.endsWith("d"))VF.Dot.buildAndAttach([note],{all:true});
     // 色分け：その段階で弾く音＝黒、弾かない音＝薄い、いま押す音＝青
     // タイの続きは押し直さないので青にはせず、つながっている元の音と同じ色にする
     const target=ev.step?userTargetOf(ev.step,o.stage):[];
     const isCur=o.step&&ev.step===o.step;
     let any=false,anyCur=false;
-    ev.n.forEach((midi,k)=>{
+    sMid.forEach((midi,k)=>{
+      if(wrong.includes(midi)){note.setKeyStyle(k,{fillStyle:o.WRONG,strokeStyle:o.WRONG});return;}
       const tied=(ev.tie||[]).includes(midi);
       const on=tied?tiedOriginOn(evs,i,midi,o.prev||[],o.stage):target.includes(midi);
       const cur=on&&isCur&&!tied;
@@ -1026,7 +1046,7 @@ function buildVoice(VF,hand,len,o){
     note.setStemStyle({fillStyle:sc,strokeStyle:sc});
     note.setFlagStyle&&note.setFlagStyle({fillStyle:sc,strokeStyle:sc});
     note._color=sc;
-    placed.push({ev,note});
+    placed.push({ev,note,midis:sMid});
     items.push({note,ticks:p.ticks,trip:p.trip});
     pos=ev.o+p.ticks;
     if(parts.length>1)rest(d-p.ticks);
@@ -1061,12 +1081,12 @@ function buildVoice(VF,hand,len,o){
   placed.forEach((cur,ci)=>{
     const byFirst=new Map();
     for(const midi of (cur.ev.tie||[])){
-      const k=cur.ev.n.indexOf(midi);
+      const k=cur.midis.indexOf(midi);
       const prev=placed.slice(0,ci).reverse().find(x=>x.ev.n.includes(midi));
       const key=prev?ci-placed.indexOf(prev):-1;
       if(!byFirst.has(key))byFirst.set(key,{first:prev||null,fi:[],li:[]});
       const g=byFirst.get(key);
-      if(prev)g.fi.push(prev.ev.n.indexOf(midi));
+      if(prev)g.fi.push(prev.midis.indexOf(midi));
       g.li.push(k);
     }
     for(const g of byFirst.values()){
@@ -1121,7 +1141,7 @@ function buildPerformance(fromM,toM,stage){
         const target=ev.step?targetOf(ev.step,stage):[];
         ev.n.forEach(midi=>{
           const tied=(ev.tie||[]).includes(midi);
-          notes.push({t:base+ev.o,d:ev.d,midi,tied,on:tied||target.includes(midi),vel:h==="r"?84:66});
+          notes.push({t:base+ev.o,d:ev.d,midi,tied,on:tied||target.includes(midi),vel:76});  // 左右同じ強さ
         });
         if(ev.step&&target.some(n=>!(ev.tie||[]).includes(n)))
           marks.push({t:base+ev.o,m,step:ev.step,keys:target});
