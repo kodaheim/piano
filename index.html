@@ -759,6 +759,7 @@ function showHint(){
 function practiceNoteOn(n,vel,t){
   const it=P.items[P.idx];
   if(it.target.includes(n)){
+    P.vel=vel;  // 伴奏の強さをあなたの弾く強さに合わせる
     if(!P.struck.has(n)){
       if(!P.struck.size&&it.auto.length)soundNow(it.auto,gapMs(P.idx));  // 弾いた瞬間に伴奏も鳴らす
       P.struck.set(n,{t,vel});if(kbState.guide.delete(n))paintKeyboards();
@@ -835,12 +836,14 @@ function gapMs(i){
 function soundNow(notes,durMs,always){
   if(!notes.length||(PB.active&&!always))return;
   if(PB.active){  // お手本の再生中は出力を変えない
-    notes.forEach(n=>playNote(n,72,performance.now()+5,durMs));return;
+    notes.forEach(n=>playNote(n,Math.max(40,Math.min(110,P.vel||72)),performance.now()+5,durMs));return;
   }
   PB.out=db.ui.playOut==="audio"||!midiAccess?null:midiAccess.outputs.get(db.ui.playOut)||null;
   if(!PB.out){audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();}
   const at=performance.now()+5;
-  notes.forEach(n=>playNote(n,n>=60?72:60,at,durMs*0.95));
+  // 左右で同じ強さ。あなたが最後に弾いた強さに合わせる（まだ弾いていなければ 72）
+  const vel=Math.max(40,Math.min(110,P.vel||72));
+  notes.forEach(n=>playNote(n,vel,at,durMs*0.95));
   if(PB.sounding.length>64)PB.sounding.splice(0,PB.sounding.length-64);
 }
 
@@ -1177,7 +1180,8 @@ function playNote(midi,vel,atMs,durMs){
   // 簡単なピアノ風の音：三角波＋倍音、すぐ立ち上がってゆっくり減衰
   const ctx=audioCtx, when=ctx.currentTime+Math.max(0,(atMs-performance.now())/1000), len=durMs/1000;
   const f=440*Math.pow(2,(midi-69)/12);
-  const g=ctx.createGain(), v=0.22*(vel/127);
+  // 合成音は低い音ほど小さく聞こえるので、真ん中のドより下は少し大きくする
+  const g=ctx.createGain(), v=0.22*(vel/127)*(1+Math.max(0,60-midi)/30);
   g.gain.setValueAtTime(0,when);
   g.gain.linearRampToValueAtTime(v,when+0.006);
   g.gain.setTargetAtTime(v*0.35,when+0.006,0.35);
