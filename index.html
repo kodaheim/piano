@@ -253,6 +253,7 @@ const OLD_KEY="pianoStepPractice.v1";
 
 /* ---------- 段階の定義 ---------- */
 const STAGES={
+  0:{name:"左手：小節の頭だけ",desc:"各小節のはじめの、左手のいちばん低い音を1つだけ弾きます。ほかの音は伴奏が鳴らします（伴奏は「弾かない音を鳴らす」に自動で切り替わります）。"},
   1:{name:"右手メロディ",desc:"右手のいちばん上の音だけを弾きます。"},
   2:{name:"左手の最低音",desc:"左手のいちばん下の音だけを弾きます。"},
   3:{name:"両手とも単音",desc:"右手メロディ＋左手最低音（曲の骨格）を両手で合わせます。"},
@@ -333,6 +334,10 @@ function targetOf(step,stage){
   const r=step.r,l=step.l;
   const top=r.length?[r[r.length-1]]:[];
   const bot=l.length?[l[0]]:[];
+  if(stage===0){  // 小節の中で、左手の音がある最初の所の最低音だけ
+    const first=stepsOf(step.m).find(s=>s.l.length);
+    return first===step?bot:[];
+  }
   const t={1:top,2:bot,3:[...top,...bot],4:[...r,...bot],5:[...top,...l],6:[...r,...l]}[stage];
   return uniq(t);
 }
@@ -659,6 +664,8 @@ $("weakBtn").addEventListener("click",()=>{
 });
 for(const id of ["stage","from","to","loop"])$(id).addEventListener("change",e=>{
   db.ui.stage=+$("stage").value;db.ui.loop=$("loop").checked;
+  // 「小節の頭だけ」は、ほかの音を伴奏が鳴らして曲が進む形で練習する
+  if(e.target.id==="stage"&&db.ui.stage===0)db.ui.accomp="all";
   const max=db.song?db.song.measures:1;
   let f=Math.max(1,Math.min(max,+$("from").value||1)),t=Math.max(1,Math.min(max,+$("to").value||f));
   // 変えた側に合わせて、もう一方を動かす
@@ -714,9 +721,11 @@ function beginStep(){
   clearTimeout(P.timer);
   if(it.target.length)P.timer=setTimeout(showHint,HINT_SEC*1000);
   else{  // 伴奏だけの所：鳴らして、楽譜の間隔だけ待って次へ
-    const gap=gapMs(P.idx);
-    soundNow(it.auto,gap);
-    P.timer=setTimeout(()=>{if(P.running)nextStep();},gap);
+    if(!P.fast){  // 先へ飛ばしている途中は鳴らさない
+      const gap=gapMs(P.idx);
+      soundNow(it.auto,gap);
+      P.timer=setTimeout(()=>{if(P.running)nextStep();},gap);
+    }
   }
   const inMeasure=P.items.filter(x=>x.step.m===it.step.m);
   const pos=inMeasure.indexOf(it)+1;
@@ -759,6 +768,17 @@ function showHint(){
 }
 function practiceNoteOn(n,vel,t){
   const it=P.items[P.idx];
+  if(!it.target.length){
+    // 伴奏だけの所：次に弾く音を少し早く押したら、そこまで進めて受け付ける。ほかの音はミスにしない
+    const j=P.items.findIndex((x,k)=>k>P.idx&&x.target.length);
+    if(j>0&&P.items[j].target.includes(n)){
+      clearTimeout(P.timer);P.fast=true;
+      while(P.running&&P.idx<j)nextStep();
+      P.fast=false;
+      if(P.running&&P.idx===j)practiceNoteOn(n,vel,t);
+    }
+    return;
+  }
   if(it.target.includes(n)){
     P.vel=vel;  // 伴奏の強さをあなたの弾く強さに合わせる
     if(!P.struck.has(n)){
