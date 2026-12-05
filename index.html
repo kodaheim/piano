@@ -10,7 +10,7 @@
   --bg:#f3f5f7; --surface:#ffffff; --ink:#1d2430; --muted:#5d6878;
   --line:#d5dbe3; --ok:#1f7a4d; --okbg:#e2f3ea; --ng:#b3261e; --ngbg:#fbe6e4;
   --wait:#8a6200; --waitbg:#fbf1d6; --key:#2b5fb4; --keybg:#e3ecfb; --black:#1d2430; --white:#ffffff;
-  --hint:#e0a100; --faint:#b9c1cc;
+  --hint:#e0a100; --faint:#b9c1cc; --gr:#f2a7a0; --gl:#9cc3f5; --nr:#fbe0dd; --nl:#dbe9fb;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
@@ -18,7 +18,7 @@
     --bg:#14181e; --surface:#1d232b; --ink:#e7ebf0; --muted:#9aa5b3;
     --line:#333c48; --ok:#6fd39e; --okbg:#173326; --ng:#ff8f86; --ngbg:#3a1d1b;
     --wait:#f0c45a; --waitbg:#3a2f12; --key:#7aa7ff; --keybg:#1d2c47; --black:#0b0e12; --white:#e9edf2;
-    --hint:#f0c45a; --faint:#4b5563;
+    --hint:#f0c45a; --faint:#4b5563; --gr:#8a3a35; --gl:#2f5a94; --nr:#3d2624; --nl:#1f2f45;
     color-scheme:dark;
   }
 }
@@ -26,7 +26,7 @@
   --bg:#14181e; --surface:#1d232b; --ink:#e7ebf0; --muted:#9aa5b3;
   --line:#333c48; --ok:#6fd39e; --okbg:#173326; --ng:#ff8f86; --ngbg:#3a1d1b;
   --wait:#f0c45a; --waitbg:#3a2f12; --key:#7aa7ff; --keybg:#1d2c47; --black:#0b0e12; --white:#e9edf2;
-  --hint:#f0c45a; --faint:#4b5563;
+  --hint:#f0c45a; --faint:#4b5563; --gr:#8a3a35; --gl:#2f5a94; --nr:#3d2624; --nl:#1f2f45;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -81,6 +81,10 @@ details.meas summary .grow{flex:1}
 .progress div{height:100%;background:var(--key);width:0}
 .kb-wrap{overflow-x:auto;margin-top:10px;-webkit-overflow-scrolling:touch}
 svg.kb{display:block;height:96px;touch-action:none;user-select:none}
+.kb-legend{text-align:center;margin-top:4px}
+.daily{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:.9rem;margin-bottom:6px}
+.daily b{font-size:1.3rem}
+.kb-legend .sw{display:inline-block;width:.9em;height:.9em;border-radius:3px;vertical-align:-1px;margin:0 2px 0 8px}
 .tbl-wrap{overflow-x:auto}
 table{border-collapse:collapse;font-size:.85rem;width:100%}
 th,td{border:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
@@ -133,19 +137,30 @@ textarea{width:100%;min-height:8em;font:inherit;font-size:.85rem;border-radius:1
 <!-- ===== 練習 ===== -->
 <div class="view" id="v-practice">
   <section>
+    <div class="daily" id="daily"></div>
     <div class="row">
       <label>段階 <select id="stage"></select></label>
+      <label title="アプリが代わりに鳴らす音。あなたが弾くまで待ってから鳴らします">伴奏 <select id="accomp">
+        <option value="off">なし</option>
+        <option value="all">弾かない音を鳴らす</option>
+        <option value="left">左手を任せる（右手だけ練習）</option>
+        <option value="right">右手を任せる（左手だけ練習）</option>
+      </select></label>
     </div>
     <div class="row">
       <label>小節 <input type="number" id="from" min="1" value="1"></label>
       <span>〜</span>
       <label><input type="number" id="to" min="1" value="4"></label>
       <label class="small"><input type="checkbox" id="loop"> 繰り返す</label>
+      <label class="small" title="次に弾く鍵盤を画面の鍵盤に表示します（赤＝右手・青＝左手）"><input type="checkbox" id="guide"> 鍵盤ガイド</label>
+      <label class="small" title="次の音を薄い色で先に見せます"><input type="checkbox" id="preview"> 次の音も表示</label>
+      <label class="small" title="指番号を楽譜と鍵盤に表示します（音の並びからの自動推定）"><input type="checkbox" id="finger"> 指番号</label>
     </div>
     <div class="row">
       <button class="primary" id="startBtn">練習をはじめる</button>
       <button id="stopBtn" disabled>止める</button>
       <button id="skipBtn" disabled>ここを飛ばす</button>
+      <button id="weakBtn" title="ミスやヒントが多かった2小節を繰り返し練習します">苦手な所を練習</button>
     </div>
     <div class="row">
       <button id="playBtn">▶ お手本を聴く</button>
@@ -166,6 +181,7 @@ textarea{width:100%;min-height:8em;font:inherit;font-size:.85rem;border-radius:1
     <div class="hint" id="pHint"></div>
     <div class="msg" id="pMsg" hidden></div>
     <div class="kb-wrap"><svg class="kb" id="kbPractice" aria-label="鍵盤"></svg></div>
+    <div class="kb-legend small muted" id="kbLegend"><span class="sw" style="background:var(--gr)"></span>右手　<span class="sw" style="background:var(--gl)"></span>左手　<span class="sw" style="background:var(--nr)"></span><span class="sw" style="background:var(--nl);margin-left:0"></span>次の音　<span id="fingerNote"></span></div>
   </section>
 </div>
 
@@ -262,7 +278,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 /* ---------- 保存 ---------- */
 function emptyDb(){
   return {song:null,stats:{},voice:{},timing:{},log:[],
-          ui:{stage:1,from:1,to:4,loop:false,split:60,inM:1,tempo:60,playOut:"audio"}};
+          ui:{stage:1,from:1,to:4,loop:false,guide:true,preview:true,finger:true,accomp:"off",split:60,inM:1,tempo:60,playOut:"audio"}};
 }
 function loadDb(){
   let d=null;
@@ -320,6 +336,71 @@ function targetOf(step,stage){
   const t={1:top,2:bot,3:[...top,...bot],4:[...r,...bot],5:[...top,...l],6:[...r,...l]}[stage];
   return uniq(t);
 }
+/* ---------- 指番号の自動推定 ----------
+   曲データに指番号はないので、音の並びから「無理のない指」を推定する。
+   右手と左手は鏡写し（左手は高い音ほど親指側）として同じ方法で決める。
+   ・和音：いちばん親指側の音を1、間隔に応じて2〜5
+   ・単音：今の手の位置で届けばその指。届かなければ、この先の数音が
+     収まる位置に手を置き直す（親指くぐり・指越えの代わり）
+   ・親指で黒鍵を弾く形はなるべく避ける */
+const WPOS=[0,0.5,1,1.5,2,3,3.5,4,4.5,5,5.5,6];
+const wpos=n=>Math.floor(n/12)*7+WPOS[n%12];  // 白鍵を1とした位置
+let fingCache={sig:null,map:new Map()};
+function fingering(){
+  if(!db.song)return new Map();
+  const steps=db.song.steps;
+  const sig=steps.length+":"+steps.reduce((a,x)=>a+x.m*31+x.r.reduce((b,n)=>b+n,0)*7+x.l.reduce((b,n)=>b+n,0)*13,0);
+  if(fingCache.sig===sig)return fingCache.map;
+  const map=new Map();
+  steps.forEach(x=>map.set(x,{}));
+  for(const h of ["r","l"]){
+    const pos=n=>(h==="r"?1:-1)*wpos(n);
+    const seq=steps.filter(x=>x[h].length);
+    let anchor=null;  // 親指の位置
+    seq.forEach((st,i)=>{
+      const ps=st[h].map(n=>({n,p:pos(n)})).sort((a,b)=>a.p-b.p);
+      const out=map.get(st);
+      if(ps.length>=2){
+        const lo=ps[0].p, span=ps[ps.length-1].p-lo;
+        let last=0;
+        ps.forEach((x,k)=>{
+          const remain=ps.length-1-k;
+          let f=k===0?1:k===ps.length-1?1+Math.round(span):(span>4?1+Math.round((x.p-lo)/span*4):1+Math.round(x.p-lo));
+          if(k===ps.length-1&&span>4)f=5;
+          f=Math.max(last+1,Math.min(5-remain,f));
+          out[x.n]=f;last=f;
+        });
+        anchor=lo;
+        return;
+      }
+      const p=ps[0].p;
+      let f=anchor===null?0:Math.round(p-anchor)+1;
+      if(f<1||f>5){
+        let lo=p,hi=p;
+        for(let j=i+1;j<seq.length&&j<i+6;j++){
+          if(seq[j][h].length!==1)break;
+          const q=pos(seq[j][h][0]);
+          const nlo=Math.min(lo,q),nhi=Math.max(hi,q);
+          if(nhi-nlo>4)break;
+          lo=nlo;hi=nhi;
+        }
+        anchor=lo;f=Math.round(p-anchor)+1;
+      }
+      if(f===1&&isBlack(ps[0].n)){anchor-=1;f=2;}
+      out[ps[0].n]=f;
+    });
+  }
+  fingCache={sig,map};
+  return map;
+}
+function fingersOf(step){return (fingering().get(step))||{};}
+// あなたが弾く音：段階の音から、伴奏で「任せた手」の音を除いたもの
+function userTargetOf(step,stage){
+  const t=targetOf(step,stage),acc=db.ui.accomp||"off";
+  if(acc==="left")return t.filter(n=>step.r.includes(n));
+  if(acc==="right")return t.filter(n=>step.l.includes(n));
+  return t;
+}
 function voiceOf(n,step){
   const r=step.r,l=step.l;
   if(r.length&&n===r[r.length-1])return "Rtop";
@@ -364,7 +445,7 @@ window.addEventListener("hashchange",route);
 const LOW=28,HIGH=103,WW=16,WH=96,BW=10,BH=58;
 const isBlack=n=>[1,3,6,8,10].includes(n%12);
 const keyboards=[];
-const kbState={held:new Map(),hint:new Set(),wrong:new Set()};
+const kbState={held:new Map(),hint:new Set(),wrong:new Set(),guide:new Map(),next:new Map()};  // guide: 音→"r"|"l"
 function makeKeyboard(svg){
   const whites=[];for(let n=LOW;n<=HIGH;n++)if(!isBlack(n))whites.push(n);
   const W=whites.length*WW;
@@ -377,7 +458,8 @@ function makeKeyboard(svg){
   });
   for(let n=LOW;n<=HIGH;n++)if(isBlack(n))
     s+='<rect data-n="'+n+'" x="'+(xOf[n-1]+WW-BW/2)+'" y="0" width="'+BW+'" height="'+BH+'"/>';
-  svg.innerHTML=s;
+  svg.innerHTML=s+'<g class="kb-labels" pointer-events="none"></g>';
+  svg._xOf=xOf;
   // 画面の鍵盤でも弾ける（ピアノがないときの確認用）
   const byPointer=new Map();
   svg.addEventListener("pointerdown",e=>{
@@ -386,6 +468,7 @@ function makeKeyboard(svg){
     e.preventDefault();
     try{svg.setPointerCapture(e.pointerId);}catch(err){}
     byPointer.set(e.pointerId,n);
+    soundNow([n],500,true);  // 画面の鍵盤は音が出ないので、ここで鳴らす
     noteOn(n,70,performance.now());
   });
   const up=e=>{
@@ -403,11 +486,29 @@ function paintKeyboards(){
     svg.querySelectorAll("rect").forEach(r=>{
       const n=+r.dataset.n;
       let fill=isBlack(n)?"var(--black)":"var(--white)";
+      const nx=kbState.next.get(n);
+      if(nx)fill=nx==="r"?"var(--nr)":"var(--nl)";
+      const g=kbState.guide.get(n);
+      if(g)fill=g==="r"?"var(--gr)":"var(--gl)";
       if(kbState.hint.has(n))fill="var(--hint)";
       if(kbState.held.has(n))fill="var(--key)";
       if(kbState.wrong.has(n))fill="var(--ng)";
       r.setAttribute("fill",fill);
     });
+    // ガイド中の鍵盤に音名を書く
+    let t="";
+    kbState.guide.forEach((h,n)=>{
+      const x=isBlack(n)?svg._xOf[n-1]+WW:svg._xOf[n]+WW/2;
+      const y=isBlack(n)?BH-6:WH-18;
+      t+='<text x="'+x+'" y="'+y+'" font-size="'+(isBlack(n)?7:9)+'" font-weight="700" text-anchor="middle" fill="var(--ink)">'+esc(jaName(n))+'</text>';
+      const f=kbState.fing&&kbState.fing[n];
+      if(f){
+        const fy=isBlack(n)?BH-20:WH-36;
+        t+='<circle cx="'+x+'" cy="'+fy+'" r="6.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="1"/>'+
+           '<text x="'+x+'" y="'+(fy+3.5)+'" font-size="9" font-weight="700" text-anchor="middle" fill="var(--ink)">'+f+'</text>';
+      }
+    });
+    svg.querySelector(".kb-labels").innerHTML=t;
   }
 }
 
@@ -530,12 +631,31 @@ const P={running:false,items:[],idx:0,stage:1,struck:new Map(),stepStart:0,misse
 })();
 function renderPracticeSetup(){
   $("tempo").value=db.ui.tempo;refreshOutputs();
-  $("stage").value=db.ui.stage;$("from").value=db.ui.from;$("to").value=db.ui.to;$("loop").checked=!!db.ui.loop;
+  $("stage").value=db.ui.stage;$("from").value=db.ui.from;$("to").value=db.ui.to;$("loop").checked=!!db.ui.loop;$("guide").checked=!!db.ui.guide;
+  $("preview").checked=!!db.ui.preview;$("finger").checked=!!db.ui.finger;$("accomp").value=db.ui.accomp||"off";
+  $("fingerNote").textContent=db.ui.finger?"（指番号は自動推定です）":"";
+  renderDaily();
   const max=db.song?db.song.measures:1;
   $("from").max=$("to").max=max;
   $("stageDesc").textContent=STAGES[db.ui.stage].desc;
   if(!db.song&&!P.running){$("pSub").textContent="先に「曲」で曲データを読み込んでください";}
 }
+for(const id of ["guide","preview","finger"])$(id).addEventListener("change",()=>{
+  db.ui[id]=$(id).checked;save();
+  $("fingerNote").textContent=db.ui.finger?"（指番号は自動推定です）":"";
+  if(P.running)setGuide(P.items[P.idx]);
+  if(id==="finger")drawScore(lastScore.m,lastScore.step);
+});
+$("accomp").addEventListener("change",()=>{db.ui.accomp=$("accomp").value;save();if(!P.running)drawScore(lastScore.m,lastScore.step);});
+$("weakBtn").addEventListener("click",()=>{
+  if(!db.song){showPMsg("ng","先に「曲」で曲データを読み込んでください");return;}
+  const w=weakMeasures(db.ui.stage,1)[0];
+  if(!w){showPMsg("wait","この段階の練習記録がまだありません。まず一度、範囲を通して練習してください");return;}
+  const f=Math.min(w.m,Math.max(1,db.song.measures-1)),t=Math.min(db.song.measures,f+1);
+  Object.assign(db.ui,{from:f,to:t,loop:true});save();renderPracticeSetup();
+  startPractice();
+  if(P.running)showPMsg("wait","苦手な "+f+"〜"+t+"小節を繰り返します（「止める」で終了）");
+});
 for(const id of ["stage","from","to","loop"])$(id).addEventListener("change",e=>{
   db.ui.stage=+$("stage").value;db.ui.loop=$("loop").checked;
   const max=db.song?db.song.measures:1;
@@ -561,9 +681,17 @@ function startPractice(){
   stopPlayback();
   if(!db.song){showPMsg("ng","先に「曲」で曲データを読み込んでください");return;}
   P.stage=db.ui.stage;
-  P.items=db.song.steps.filter(s=>s.m>=db.ui.from&&s.m<=db.ui.to)
-           .map(s=>({step:s,target:targetOf(s,P.stage)})).filter(it=>it.target.length);
-  if(!P.items.length){showPMsg("ng","この範囲・段階で弾く音がありません");return;}
+  // 伴奏：選んだ手に絞り、残りの音はアプリが鳴らす（あなたが弾くまで待つ）
+  const acc=db.ui.accomp||"off";
+  P.items=db.song.steps.filter(s=>s.m>=db.ui.from&&s.m<=db.ui.to).map(s=>{
+    const target=userTargetOf(s,P.stage);
+    // 片手を任せるときは、その手の音だけを鳴らす（自分の手の弾かない音は鳴らさない）
+    const pool=acc==="left"?s.l:acc==="right"?s.r:acc==="all"?[...s.r,...s.l]:[];
+    const auto=uniq(pool).filter(n=>!target.includes(n));
+    return {step:s,target,auto};
+  }).filter(it=>it.target.length||it.auto.length);
+  if(!P.items.some(it=>it.target.length)){
+    showPMsg("ng",acc==="off"?"この範囲・段階で弾く音がありません":"この段階と伴奏の組み合わせでは、あなたが弾く音がありません");return;}
   P.running=true;P.idx=0;P.acc=null;
   $("startBtn").disabled=true;$("stopBtn").disabled=$("skipBtn").disabled=false;
   $("pMsg").hidden=true;
@@ -571,7 +699,7 @@ function startPractice(){
 }
 function stopPractice(text){
   P.running=false;clearTimeout(P.timer);
-  kbState.hint.clear();paintKeyboards();
+  kbState.hint.clear();kbState.guide.clear();kbState.next.clear();paintKeyboards();
   $("startBtn").disabled=false;$("stopBtn").disabled=$("skipBtn").disabled=true;
   $("pHint").textContent="";
   if(text)showPMsg("wait",text);
@@ -579,31 +707,62 @@ function stopPractice(text){
 function showPMsg(kind,text){const m=$("pMsg");m.hidden=false;m.className="msg "+kind;m.textContent=text;}
 function beginStep(){
   const it=P.items[P.idx];
-  if(!P.acc||P.acc.m!==it.step.m)P.acc={m:it.step.m,start:performance.now(),e:0,h:0,skipped:false};
+  if(!P.acc||P.acc.m!==it.step.m)P.acc={m:it.step.m,start:performance.now(),e:0,h:0,skipped:false,any:false};
   P.struck.clear();P.misses=0;P.hint=false;P.stepStart=performance.now();
-  kbState.hint.clear();paintKeyboards();
+  kbState.hint.clear();setGuide(it);
   clearTimeout(P.timer);
-  P.timer=setTimeout(showHint,HINT_SEC*1000);
+  if(it.target.length)P.timer=setTimeout(showHint,HINT_SEC*1000);
+  else{  // 伴奏だけの所：鳴らして、楽譜の間隔だけ待って次へ
+    const gap=gapMs(P.idx);
+    soundNow(it.auto,gap);
+    P.timer=setTimeout(()=>{if(P.running)nextStep();},gap);
+  }
   const inMeasure=P.items.filter(x=>x.step.m===it.step.m);
   const pos=inMeasure.indexOf(it)+1;
   $("pMeasure").textContent=it.step.m+"小節";
   const nr=it.target.filter(n=>it.step.r.includes(n)).length,nl=it.target.length-nr;
-  $("pSub").textContent=pos+"／"+inMeasure.length+"か所目　（"+[nr?"右手"+nr+"音":"",nl?"左手"+nl+"音":""].filter(Boolean).join("・")+"）";
+  $("pSub").textContent=pos+"／"+inMeasure.length+"か所目　（"+([nr?"右手"+nr+"音":"",nl?"左手"+nl+"音":""].filter(Boolean).join("・")||"伴奏")+"）";
   $("pBar").style.width=(P.idx/P.items.length*100)+"%";
   $("pHint").textContent="";
   drawScore(it.step.m,it.step);
+}
+function setGuide(it){
+  kbState.guide.clear();kbState.next.clear();
+  const handOf=(n,st)=>st.r.includes(n)?"r":"l";
+  if(db.ui.guide&&it)it.target.forEach(n=>{if(!P.struck.has(n))kbState.guide.set(n,handOf(n,it.step));});
+  kbState.fing=db.ui.finger&&it?fingersOf(it.step):null;
+  if(db.ui.preview&&it){
+    const nx=P.items.slice(P.idx+1).find(x=>x.target.length);
+    if(nx)nx.target.forEach(n=>{if(!kbState.guide.has(n))kbState.next.set(n,handOf(n,nx.step));});
+  }
+  scrollToGuide();paintKeyboards();
+}
+// ガイドの鍵盤が画面外なら見える位置までスクロール
+function scrollToGuide(){
+  if(!kbState.guide.size)return;
+  const ns=[...kbState.guide.keys()];
+  for(const svg of keyboards){
+    const w=svg.parentElement;if(!w.clientWidth)continue;
+    const lo=svg._xOf[ns.reduce((a,b)=>Math.min(a,b))-(isBlack(Math.min(...ns))?1:0)];
+    const hi=svg._xOf[Math.max(...ns)-(isBlack(Math.max(...ns))?1:0)]+WW;
+    if(lo<w.scrollLeft||hi>w.scrollLeft+w.clientWidth)w.scrollLeft=(lo+hi)/2-w.clientWidth/2;
+  }
 }
 function showHint(){
   if(!P.running||P.hint)return;
   P.hint=true;P.acc.h++;
   const it=P.items[P.idx];
   it.target.forEach(n=>kbState.hint.add(n));paintKeyboards();
-  $("pHint").textContent="ヒント："+it.target.slice().reverse().map(fullName).join("　");
+  const fs=db.ui.finger?fingersOf(it.step):{};
+  $("pHint").textContent="ヒント："+it.target.slice().reverse().map(n=>fullName(n)+(fs[n]?"・"+fs[n]+"の指":"")).join("　");
 }
 function practiceNoteOn(n,vel,t){
   const it=P.items[P.idx];
   if(it.target.includes(n)){
-    if(!P.struck.has(n))P.struck.set(n,{t,vel});
+    if(!P.struck.has(n)){
+      if(!P.struck.size&&it.auto.length)soundNow(it.auto,gapMs(P.idx));  // 弾いた瞬間に伴奏も鳴らす
+      P.struck.set(n,{t,vel});if(kbState.guide.delete(n))paintKeyboards();
+    }
     if(it.target.every(x=>P.struck.has(x)))completeStep();
     return;
   }
@@ -619,6 +778,7 @@ function practiceNoteOn(n,vel,t){
 }
 function completeStep(){
   const it=P.items[P.idx];
+  P.acc.any=true;
   recordTiming(it);
   nextStep();
 }
@@ -653,14 +813,51 @@ function nextStep(){
   beginStep();
 }
 function finishMeasure(){
-  const a=P.acc;if(!a||a.skipped){P.acc=null;return;}
+  const a=P.acc;if(!a||a.skipped||!a.any){P.acc=null;return;}
   const sec=Math.round((performance.now()-a.start)/100)/10;
   const key=P.stage+"|"+a.m;
   const st=db.stats[key]=db.stats[key]||{c:0,t:0,e:0,h:0};
   st.c++;st.t=Math.round((st.t+sec)*10)/10;st.e+=a.e;st.h+=a.h;
   db.log.push({d:Date.now(),s:P.stage,m:a.m,sec,e:a.e,h:a.h});
   if(db.log.length>3000)db.log.splice(0,db.log.length-3000);
-  P.acc=null;save();
+  P.acc=null;save();renderDaily();
+}
+// 次の所までの時間（楽譜の拍の差 × テンポ）
+function measureBeats(){const [a,b]=String(db.song.time||"4/4").split("/").map(Number);return (a*4/(b||4))||4;}
+function beatPos(st){return (st.m-1)*measureBeats()+(st.beat-1);}
+function gapMs(i){
+  const cur=P.items[i],nx=P.items[i+1];
+  let d=nx?beatPos(nx.step)-beatPos(cur.step):1;
+  if(!(d>0))d=1;
+  return Math.min(2500,Math.max(150,d*60000/(db.ui.tempo||60)));
+}
+// 練習中にすぐ音を鳴らす（伴奏用）
+function soundNow(notes,durMs,always){
+  if(!notes.length||(PB.active&&!always))return;
+  if(PB.active){  // お手本の再生中は出力を変えない
+    notes.forEach(n=>playNote(n,72,performance.now()+5,durMs));return;
+  }
+  PB.out=db.ui.playOut==="audio"||!midiAccess?null:midiAccess.outputs.get(db.ui.playOut)||null;
+  if(!PB.out){audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();}
+  const at=performance.now()+5;
+  notes.forEach(n=>playNote(n,n>=60?72:60,at,durMs*0.95));
+  if(PB.sounding.length>64)PB.sounding.splice(0,PB.sounding.length-64);
+}
+
+/* ---------- 毎日の記録 ---------- */
+function dayKey(t){const d=new Date(t);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
+function renderDaily(){
+  const el=$("daily");if(!el)return;
+  const days=new Set(db.log.map(x=>dayKey(x.d)));
+  let streak=0;const d=new Date();
+  if(!days.has(dayKey(d)))d.setDate(d.getDate()-1);  // 今日まだ弾いていなくても昨日までの連続は数える
+  while(days.has(dayKey(d))){streak++;d.setDate(d.getDate()-1);}
+  const today=db.log.filter(x=>dayKey(x.d)===dayKey(Date.now()));
+  const meas=new Set(today.map(x=>x.m)).size;
+  const clean=new Set(today.filter(x=>!x.e&&!x.h).map(x=>x.m)).size;
+  const min=Math.round(today.reduce((a,x)=>a+x.sec,0)/60);
+  el.innerHTML='<span>連続 <b>'+streak+'</b> 日</span><span>今日 <b>'+meas+'</b> 小節</span>'+
+    '<span>ノーミス <b>'+clean+'</b> 小節</span><span>約 <b>'+min+'</b> 分</span>';
 }
 
 /* ---------- 段階譜（楽譜表示） ----------
@@ -749,7 +946,7 @@ function drawScore(m,step){
 
     const built={};
     for(const h of ["r","l"]){
-      built[h]=buildVoice(VF,view[h],view.len,{stage,step,INK,FAINT,CUR,MUTED,prev:prevView?prevView[h].ev:[]});
+      built[h]=buildVoice(VF,view[h],view.len,{stage,step,INK,FAINT,CUR,MUTED,prev:prevView?prevView[h].ev:[],h,fing:db.ui.finger?fingering():null});
     }
     const fmtWidth=top.getNoteEndX()-top.getNoteStartX()-10;
     new VF.Formatter().joinVoices([built.r.voice]).joinVoices([built.l.voice]).format([built.r.voice,built.l.voice],fmtWidth);
@@ -772,7 +969,7 @@ function tiedOriginOn(evs,idx,midi,prevEvs,stage){
     const ev=chain[j];
     if(!ev.n.includes(midi))continue;
     if((ev.tie||[]).includes(midi))continue;  // さらに前からのタイ
-    return !!ev.step&&targetOf(ev.step,stage).includes(midi);
+    return !!ev.step&&userTargetOf(ev.step,stage).includes(midi);
   }
   return false;
 }
@@ -802,7 +999,7 @@ function buildVoice(VF,hand,len,o){
     if(dur.endsWith("d"))VF.Dot.buildAndAttach([note],{all:true});
     // 色分け：その段階で弾く音＝黒、弾かない音＝薄い、いま押す音＝青
     // タイの続きは押し直さないので青にはせず、つながっている元の音と同じ色にする
-    const target=ev.step?targetOf(ev.step,o.stage):[];
+    const target=ev.step?userTargetOf(ev.step,o.stage):[];
     const isCur=o.step&&ev.step===o.step;
     let any=false,anyCur=false;
     ev.n.forEach((midi,k)=>{
@@ -812,6 +1009,15 @@ function buildVoice(VF,hand,len,o){
       any=any||on;anyCur=anyCur||cur;
       const c=cur?o.CUR:on?o.INK:o.FAINT;
       note.setKeyStyle(k,{fillStyle:c,strokeStyle:c});
+      // 指番号（その段階で弾く音だけ）
+      const f=o.fing&&on&&!tied&&ev.step?(o.fing.get(ev.step)||{})[midi]:null;
+      if(f&&VF.FretHandFinger){
+        const fm=new VF.FretHandFinger(String(f));
+        const P=VF.Modifier.Position;
+        fm.setPosition(ev.n.length>1?P.LEFT:o.h==="r"?P.ABOVE:P.BELOW);
+        if(fm.setStyle)fm.setStyle({fillStyle:c,strokeStyle:c});
+        note.addModifier(fm,k);
+      }
     });
     const sc=anyCur?o.CUR:any?o.INK:o.FAINT;
     note.setStemStyle({fillStyle:sc,strokeStyle:sc});
